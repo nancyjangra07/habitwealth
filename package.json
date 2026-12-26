@@ -4,7 +4,7 @@
   "description": "Financial Habit Builder & Wealth Growth Tracker — Full-stack platform for building disciplined financial habits and tracking long-term net worth growth.",
   "main": "server/index.js",
   "engines": {
-    "node": ">=22.5.0"
+    "node": ">=22.13.0"
   },
   "scripts": {
     "dev": "node server/dev.js",
