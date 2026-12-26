@@ -1,0 +1,211 @@
+const express = require('express');
+const { getDb, sanitizeUser, recordCurrentSnapshot } = require('../db');
+const { hashPassword, verifyPassword, signToken, TOKEN_TTL_SECONDS } = require('../utils/crypto');
+const { COOKIE_NAME, requireAuth, createRateLimiter } = require('../middleware/auth');
+const { currentMonthStr, addMonths } = require('../utils/dates');
+
+const router = express.Router();
+const authLimiter = createRateLimiter({ maxRequests: 40, windowMs: 60_000 });
+
+const ALLOWED_CURRENCIES = ['USD', 'INR', 'EUR', 'GBP', 'CAD', 'AUD'];
+const ALLOWED_RISK = ['conservative', 'moderate', 'growth'];
+
+function isValidEmail(email) {
+  return typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+}
+
+function setSessionCookie(res, token) {
+  res.cookie(COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production' && process.env.FORCE_SECURE_COOKIE === 'true',
+    maxAge: TOKEN_TTL_SECONDS * 1000,
+    path: '/',
+  });
+}
+
+router.post('/register', authLimiter, (req, res) => {
+  const { name, email, password, occupation = '', currency = 'USD', monthlyIncomeTarget = 0, monthlySavingsTarget = 0 } = req.body || {};
+
+  if (!name || String(name).trim().length < 2) {
+    return res.status(400).json({ error: 'Please enter your full name (at least 2 characters).' });
+  }
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+  if (!password || String(password).length < 8) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
+  }
+
+  const cleanEmail = email.trim().toLowerCase();
+  const safeCurrency = ALLOWED_CURRENCIES.includes(currency) ? currency : 'USD';
+  const db = getDb();
+
+  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(cleanEmail);
+  if (existing) {
+    return res.status(409).json({ error: 'An account with this email already exists.' });
+  }
+
+  const now = new Date().toISOString();
+  const palette = ['#0D6E52', '#0E7490', '#4F46E5', '#D97706', '#7C3AED'];
+  const avatarColor = palette[Math.floor(Math.random() * palette.length)];
+
+  const result = db.prepare(`
+    INSERT INTO users (
+      name, email, password_hash, role, status, occupation, currency,
+      monthly_income_target, monthly_savings_target, avatar_color, created_at, last_active_at
+    ) VALUES (?, ?, ?, 'user', 'active', ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    String(name).trim().slice(0, 80),
+    cleanEmail,
+    hashPassword(password),
+    String(occupation).trim().slice(0, 80),
+    safeCurrency,
+    Math.max(0, Number(monthlyIncomeTarget) || 0),
+    Math.max(0, Number(monthlySavingsTarget) || 0),
+    avatarColor,
+    now,
+    now
+  );
+
+  const userId = Number(result.lastInsertRowid);
+
+  // Give brand new users starter habits & an initial net worth snapshot so onboarding feels welcoming
+  const starterHabits = [
+    ['Track Daily Expenses', 'budgeting', 'daily', 0, '21:00', '#0E7490'],
+    ['Save Daily Spare Cash', 'saving', 'daily', 15, '09:00', '#0D6E52'],
+    ['Weekly Budget Review', 'budgeting', 'weekly', 0, '18:00', '#4F46E5'],
+  ];
+  const insertHabit = db.prepare(`
+    INSERT INTO habits (user_id, name, category, frequency, target_amount, reminder_time, reminder_enabled, color, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+  `);
+  for (const h of starterHabits) {
+    insertHabit.run(userId, ...h, now);
+  }
+  recordCurrentSnapshot(db, userId, currentMonthStr());
+  // Also ensure prior month baseline exists at 0 for chart continuity
+  db.prepare(`
+    INSERT OR IGNORE INTO net_worth_snapshots (user_id, month, total_assets, total_liabilities, net_worth, total_savings, total_investments, created_at)
+    VALUES (?, ?, 0, 0, 0, 0, 0, ?)
+  `).run(userId, addMonths(currentMonthStr(), -1), now);
+
+  const user = sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
+  const token = signToken({ sub: user.id, role: user.role });
+  setSessionCookie(res, token);
+
+  return res.status(201).json({ user, token });
+});
+
+router.post('/login', authLimiter, (req, res) => {
+  const { email, password } = req.body || {};
+  if (!isValidEmail(email) || !password) {
+    return res.status(400).json({ error: 'Please provide both a valid email and password.' });
+  }
+
+  const db = getDb();
+  const row = db.prepare('SELECT * FROM users WHERE email = ?').get(email.trim().toLowerCase());
+  if (!row || !verifyPassword(password, row.password_hash)) {
+    return res.status(401).json({ error: 'Invalid email or password.' });
+  }
+  if (row.status === 'suspended') {
+    return res.status(403).json({ error: 'This account is suspended. Please contact the administrator.' });
+  }
+
+  db.prepare('UPDATE users SET last_active_at = ? WHERE id = ?').run(new Date().toISOString(), row.id);
+  const user = sanitizeUser(row);
+  const token = signToken({ sub: user.id, role: user.role });
+  setSessionCookie(res, token);
+
+  return res.json({ user, token });
+});
+
+router.post('/logout', (req, res) => {
+  res.clearCookie(COOKIE_NAME, { path: '/' });
+  return res.json({ message: 'Signed out successfully.' });
+});
+
+router.get('/me', requireAuth, (req, res) => {
+  return res.json({ user: req.user });
+});
+
+router.put('/profile', requireAuth, (req, res) => {
+  const {
+    name,
+    phone,
+    occupation,
+    currency,
+    monthlyIncomeTarget,
+    monthlySavingsTarget,
+    riskProfile,
+    primaryGoal,
+    remindersEnabled,
+  } = req.body || {};
+
+  if (!name || String(name).trim().length < 2) {
+    return res.status(400).json({ error: 'Name must be at least 2 characters.' });
+  }
+
+  const safeCurrency = ALLOWED_CURRENCIES.includes(currency) ? currency : req.user.currency;
+  const safeRisk = ALLOWED_RISK.includes(riskProfile) ? riskProfile : req.user.riskProfile;
+  const db = getDb();
+
+  db.prepare(`
+    UPDATE users SET
+      name = ?, phone = ?, occupation = ?, currency = ?,
+      monthly_income_target = ?, monthly_savings_target = ?,
+      risk_profile = ?, primary_goal = ?, reminders_enabled = ?
+    WHERE id = ?
+  `).run(
+    String(name).trim().slice(0, 80),
+    String(phone ?? req.user.phone).trim().slice(0, 40),
+    String(occupation ?? req.user.occupation).trim().slice(0, 80),
+    safeCurrency,
+    Math.max(0, Number(monthlyIncomeTarget ?? req.user.monthlyIncomeTarget) || 0),
+    Math.max(0, Number(monthlySavingsTarget ?? req.user.monthlySavingsTarget) || 0),
+    safeRisk,
+    String(primaryGoal ?? req.user.primaryGoal).trim().slice(0, 240),
+    remindersEnabled === undefined ? (req.user.remindersEnabled ? 1 : 0) : remindersEnabled ? 1 : 0,
+    req.userId
+  );
+
+  const updated = sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(req.userId));
+  return res.json({ user: updated });
+});
+
+router.put('/password', requireAuth, (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  if (!currentPassword || !newPassword) {
+    return res.status(400).json({ error: 'Current password and new password are required.' });
+  }
+  if (String(newPassword).length < 8) {
+    return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+  }
+
+  const db = getDb();
+  const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.userId);
+  if (!verifyPassword(currentPassword, row.password_hash)) {
+    return res.status(401).json({ error: 'Current password is incorrect.' });
+  }
+
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), req.userId);
+  return res.json({ message: 'Password updated successfully.' });
+});
+
+router.get('/export', requireAuth, (req, res) => {
+  const db = getDb();
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    profile: req.user,
+    transactions: db.prepare('SELECT * FROM transactions WHERE user_id = ? ORDER BY date DESC').all(req.userId),
+    habits: db.prepare('SELECT * FROM habits WHERE user_id = ?').all(req.userId),
+    habitLogs: db.prepare('SELECT * FROM habit_logs WHERE user_id = ? ORDER BY completed_date DESC').all(req.userId),
+    savingsGoals: db.prepare('SELECT * FROM savings_goals WHERE user_id = ?').all(req.userId),
+    assets: db.prepare('SELECT * FROM assets WHERE user_id = ?').all(req.userId),
+    netWorthSnapshots: db.prepare('SELECT * FROM net_worth_snapshots WHERE user_id = ? ORDER BY month ASC').all(req.userId),
+  };
+  res.setHeader('Content-Disposition', 'attachment; filename="habitwealth-export.json"');
+  return res.json(payload);
+});
+
+module.exports = router;
