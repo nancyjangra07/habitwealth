@@ -11,7 +11,7 @@ import {
 import { api, downloadTextFile } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/ui/Toast';
-import { formatDateShort } from '../lib/format';
+import { formatDateShort, detectCurrencyFromLocale, getDetectedRegionName, SUPPORTED_CURRENCIES } from '../lib/format';
 
 export default function ProfilePage() {
   const { user, updateUser } = useAuth();
@@ -146,14 +146,29 @@ export default function ProfilePage() {
               <input type="text" value={profile.occupation} onChange={(e) => setProfile((p) => ({ ...p, occupation: e.target.value }))} className="input" placeholder="Student, Analyst, Engineer..." />
             </div>
             <div>
-              <label className="label">Preferred Currency</label>
-              <select value={profile.currency} onChange={(e) => setProfile((p) => ({ ...p, currency: e.target.value }))} className="input">
-                <option value="USD">USD ($)</option>
-                <option value="INR">INR (₹)</option>
-                <option value="EUR">EUR (€)</option>
-                <option value="GBP">GBP (£)</option>
-                <option value="CAD">CAD ($)</option>
-                <option value="AUD">AUD ($)</option>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="profile-currency" className="label !mb-0">Preferred Currency</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const detected = detectCurrencyFromLocale();
+                    setProfile((p) => ({ ...p, currency: detected }));
+                    toast.info(`Set to ${detected} based on ${getDetectedRegionName()}. Click Save to apply.`);
+                  }}
+                  className="text-[11px] font-semibold text-brand-700 hover:underline"
+                >
+                  Auto-detect ({detectCurrencyFromLocale()})
+                </button>
+              </div>
+              <select
+                id="profile-currency"
+                value={profile.currency}
+                onChange={(e) => setProfile((p) => ({ ...p, currency: e.target.value }))}
+                className="input"
+              >
+                {SUPPORTED_CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>{c.label}</option>
+                ))}
               </select>
             </div>
             <div>

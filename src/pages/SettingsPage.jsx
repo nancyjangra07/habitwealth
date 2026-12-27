@@ -23,7 +23,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../components/ui/Toast';
-import { formatCurrency, getInitials } from '../lib/format';
+import { formatCurrency, getInitials, detectCurrencyFromLocale, getDetectedRegionName, SUPPORTED_CURRENCIES } from '../lib/format';
 import { playAlarmTone, getRecentAccounts, removeRecentAccount } from '../lib/alarm';
 
 const ACCENTS = [
@@ -461,10 +461,10 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <div className="card p-6 space-y-4 lg:col-span-2">
+          <div className="card p-6 space-y-4">
             <h3 className="text-base font-bold text-slate-900">Layout Density</h3>
             <p className="text-xs text-slate-500">Choose generous breathing room or a tighter information-dense view.</p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 max-w-md">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {[
                 { key: 'comfortable', label: 'Comfortable', desc: 'Balanced padding & spacious cards' },
                 { key: 'compact', label: 'Compact', desc: 'Fits more metrics on one screen' },
@@ -486,6 +486,61 @@ export default function SettingsPage() {
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          <div className="card p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Region &amp; Currency</h3>
+                <p className="text-xs text-slate-500">
+                  Detected region: <strong>{getDetectedRegionName()}</strong> ({detectCurrencyFromLocale()})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  const detected = detectCurrencyFromLocale();
+                  try {
+                    const res = await api('/api/auth/profile', {
+                      method: 'PUT',
+                      body: { name: user.name, currency: detected },
+                    });
+                    updateUser(res.user);
+                    toast.success(`Currency switched to ${detected} based on your region!`);
+                  } catch (err) {
+                    toast.error(err.message);
+                  }
+                }}
+                className="btn-secondary !py-1.5 !px-3 text-xs shrink-0"
+              >
+                Use Regional ({detectCurrencyFromLocale()})
+              </button>
+            </div>
+            <div>
+              <label htmlFor="settings-currency" className="label">Display Currency</label>
+              <select
+                id="settings-currency"
+                value={currency}
+                onChange={async (e) => {
+                  const next = e.target.value;
+                  try {
+                    const res = await api('/api/auth/profile', {
+                      method: 'PUT',
+                      body: { name: user.name, currency: next },
+                    });
+                    updateUser(res.user);
+                    toast.success(`Currency updated to ${next}.`);
+                  } catch (err) {
+                    toast.error(err.message);
+                  }
+                }}
+                className="input"
+              >
+                {SUPPORTED_CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>{c.label}</option>
+                ))}
+              </select>
             </div>
           </div>
         </div>

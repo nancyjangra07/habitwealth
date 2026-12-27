@@ -63,6 +63,76 @@ export function getInitials(name) {
     .join('');
 }
 
+export const SUPPORTED_CURRENCIES = [
+  { code: 'USD', label: 'USD ($) — United States' },
+  { code: 'INR', label: 'INR (₹) — India' },
+  { code: 'EUR', label: 'EUR (€) — Eurozone' },
+  { code: 'GBP', label: 'GBP (£) — United Kingdom' },
+  { code: 'CAD', label: 'CAD ($) — Canada' },
+  { code: 'AUD', label: 'AUD ($) — Australia' },
+];
+
+const EURO_REGIONS = new Set([
+  'AT', 'BE', 'CY', 'EE', 'FI', 'FR', 'DE', 'GR', 'HR', 'IE',
+  'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SI', 'SK', 'ES',
+]);
+
+const EURO_TZ_PREFIXES = [
+  'Europe/Berlin', 'Europe/Paris', 'Europe/Madrid', 'Europe/Rome',
+  'Europe/Amsterdam', 'Europe/Brussels', 'Europe/Vienna', 'Europe/Dublin',
+  'Europe/Lisbon', 'Europe/Helsinki', 'Europe/Athens', 'Europe/Luxembourg',
+  'Europe/Bratislava', 'Europe/Ljubljana', 'Europe/Tallinn', 'Europe/Riga',
+  'Europe/Vilnius', 'Europe/Malta', 'Europe/Nicosia', 'Europe/Zagreb',
+];
+
+/**
+ * Detect the user's likely currency from browser timezone & locale (zero IP/external calls).
+ */
+export function detectCurrencyFromLocale() {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') return 'INR';
+    if (tz === 'Europe/London' || tz === 'Europe/Belfast') return 'GBP';
+    if (tz.startsWith('Australia/')) return 'AUD';
+    if (
+      tz === 'America/Toronto' ||
+      tz === 'America/Vancouver' ||
+      tz === 'America/Montreal' ||
+      tz === 'America/Edmonton' ||
+      tz === 'America/Winnipeg' ||
+      tz === 'America/Halifax'
+    ) {
+      return 'CAD';
+    }
+    if (EURO_TZ_PREFIXES.some((prefix) => tz === prefix)) return 'EUR';
+
+    const locales = [...(navigator.languages || []), navigator.language].filter(Boolean);
+    for (const loc of locales) {
+      const region = loc.split(/[-_]/)[1]?.toUpperCase();
+      if (!region) continue;
+      if (region === 'IN') return 'INR';
+      if (region === 'GB' || region === 'UK') return 'GBP';
+      if (region === 'AU') return 'AUD';
+      if (region === 'CA') return 'CAD';
+      if (region === 'US') return 'USD';
+      if (EURO_REGIONS.has(region)) return 'EUR';
+    }
+  } catch {
+    // fallback safely
+  }
+  return 'USD';
+}
+
+export function getDetectedRegionName() {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (tz) return tz.replaceAll('_', ' ');
+    return navigator.language || 'your browser locale';
+  } catch {
+    return 'your region';
+  }
+}
+
 export const CHART_COLORS = [
   '#0D6E52',
   '#0E7490',

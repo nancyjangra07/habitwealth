@@ -18,6 +18,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import { api } from '../lib/api';
+import { detectCurrencyFromLocale } from '../lib/format';
 import ProductPreviewCard from '../components/ProductPreviewCard';
 import PublicFooter from '../components/PublicFooter';
 
@@ -96,6 +97,7 @@ export default function AuthPage({ initialMode = 'login' }) {
           name: form.name.trim(),
           email: form.email.trim(),
           password: form.password,
+          currency: detectCurrencyFromLocale(),
         });
         toast.success(`Welcome to HabitWealth, ${user.name.split(' ')[0]}!`);
         navigate('/onboarding');

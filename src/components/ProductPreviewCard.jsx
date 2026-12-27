@@ -1,7 +1,20 @@
 import React from 'react';
 import { Flame, TrendingUp, Target, CheckCircle2 } from 'lucide-react';
+import { detectCurrencyFromLocale, formatCurrency } from '../lib/format';
+
+const PREVIEW_SAMPLES = {
+  USD: { netWorth: 46710, saved: 11400, target: 15000, daily: 20 },
+  INR: { netWorth: 845000, saved: 228000, target: 300000, daily: 500 },
+  EUR: { netWorth: 42800, saved: 10640, target: 14000, daily: 20 },
+  GBP: { netWorth: 36900, saved: 9120, target: 12000, daily: 15 },
+  CAD: { netWorth: 62400, saved: 15200, target: 20000, daily: 25 },
+  AUD: { netWorth: 68900, saved: 16720, target: 22000, daily: 25 },
+};
 
 export default function ProductPreviewCard({ compact = false }) {
+  const currency = detectCurrencyFromLocale();
+  const sample = PREVIEW_SAMPLES[currency] || PREVIEW_SAMPLES.USD;
+
   return (
     <div
       className={`rounded-2xl border border-white/15 bg-slate-900/75 shadow-2xl backdrop-blur-md ${
@@ -17,7 +30,7 @@ export default function ProductPreviewCard({ compact = false }) {
           </p>
           <div className="mt-0.5 flex items-baseline gap-2">
             <span className="text-2xl font-extrabold tracking-tight text-white tabular-nums">
-              $46,710
+              {formatCurrency(sample.netWorth, currency)}
             </span>
             <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
               <TrendingUp className="h-3 w-3" aria-hidden="true" /> +12.4%
@@ -74,7 +87,9 @@ export default function ProductPreviewCard({ compact = false }) {
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
             <div className="h-full w-[76%] rounded-full bg-emerald-400" />
           </div>
-          <p className="mt-1.5 text-[11px] text-slate-400 tabular-nums">$11,400 of $15,000</p>
+          <p className="mt-1.5 text-[11px] text-slate-400 tabular-nums">
+            {formatCurrency(sample.saved, currency)} of {formatCurrency(sample.target, currency)}
+          </p>
         </div>
 
         <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 flex flex-col justify-between">
@@ -82,7 +97,7 @@ export default function ProductPreviewCard({ compact = false }) {
           <div className="mt-1.5 space-y-1">
             <div className="flex items-center gap-1.5 text-[11px] text-emerald-300">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">Save $20 to HYSA</span>
+              <span className="truncate">Save {formatCurrency(sample.daily, currency)} to savings</span>
             </div>
             <div className="flex items-center gap-1.5 text-[11px] text-slate-300">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />

@@ -4,6 +4,7 @@ import { Sprout, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/ui/Toast';
+import { detectCurrencyFromLocale, getDetectedRegionName, SUPPORTED_CURRENCIES } from '../lib/format';
 import PublicFooter from '../components/PublicFooter';
 
 export default function OnboardingPage() {
@@ -11,10 +12,13 @@ export default function OnboardingPage() {
   const toast = useToast();
   const navigate = useNavigate();
 
+  const detectedCurrency = detectCurrencyFromLocale();
+  const detectedRegion = getDetectedRegionName();
+
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     occupation: user?.occupation || '',
-    currency: user?.currency || 'USD',
+    currency: user?.currency || detectedCurrency,
     monthlyIncomeTarget: user?.monthlyIncomeTarget || '',
     monthlySavingsTarget: user?.monthlySavingsTarget || '',
     primaryGoal: user?.primaryGoal || '',
@@ -94,13 +98,13 @@ export default function OnboardingPage() {
                   onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value }))}
                   className="input"
                 >
-                  <option value="USD">USD ($)</option>
-                  <option value="INR">INR (₹)</option>
-                  <option value="EUR">EUR (€)</option>
-                  <option value="GBP">GBP (£)</option>
-                  <option value="CAD">CAD ($)</option>
-                  <option value="AUD">AUD ($)</option>
+                  {SUPPORTED_CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>{c.label}</option>
+                  ))}
                 </select>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Detected {detectedCurrency} from {detectedRegion} — change anytime.
+                </p>
               </div>
             </div>
 
