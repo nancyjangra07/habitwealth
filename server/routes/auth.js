@@ -1,6 +1,6 @@
 const express = require('express');
 const { getDb, sanitizeUser, recordCurrentSnapshot } = require('../db');
-const { hashPassword, verifyPassword, signToken, TOKEN_TTL_SECONDS } = require('../utils/crypto');
+const { hashPassword, verifyPassword, signToken, verifyToken, TOKEN_TTL_SECONDS } = require('../utils/crypto');
 const { COOKIE_NAME, requireAuth, createRateLimiter } = require('../middleware/auth');
 const { currentMonthStr, addMonths } = require('../utils/dates');
 
@@ -123,6 +123,42 @@ router.post('/login', authLimiter, (req, res) => {
 router.post('/logout', (req, res) => {
   res.clearCookie(COOKIE_NAME, { path: '/' });
   return res.json({ message: 'Signed out successfully.' });
+});
+
+// Non-failing session check so cold unauthenticated page loads return 200 instead of logging a 401
+router.get('/session', (req, res) => {
+  const authHeader = req.headers.authorization;
+  let token = null;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.slice(7).trim();
+  } else if (req.cookies && req.cookies[COOKIE_NAME]) {
+    token = req.cookies[COOKIE_NAME];
+  }
+  if (!token) {
+    return res.json({ authenticated: false, user: null });
+  }
+  const payload = verifyToken(token);
+  if (!payload || !payload.sub) {
+    return res.json({ authenticated: false, user: null });
+  }
+  const db = getDb();
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.sub);
+  if (!user || user.status === 'suspended') {
+    return res.json({ authenticated: false, user: null });
+  }
+  return res.json({ authenticated: true, user: sanitizeUser(user) });
+});
+
+// Forgot-password request endpoint (non-enumerating response; SMTP not configured in Phase 1)
+router.post('/forgot-password', authLimiter, (req, res) => {
+  const { email } = req.body || {};
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+  return res.json({
+    message:
+      'If an account matches that email address, password reset instructions have been queued. Because email delivery is disabled in this demo environment, contact support or use the live demo account to explore HabitWealth.',
+  });
 });
 
 router.get('/me', requireAuth, (req, res) => {

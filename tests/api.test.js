@@ -28,7 +28,7 @@ async function req(path, { method = 'GET', body, token } = {}) {
   });
   const ct = res.headers.get('content-type') || '';
   const data = ct.includes('text/csv') ? await res.text() : await res.json().catch(() => null);
-  return { status: res.status, data };
+  return { status: res.status, data, headers: res.headers };
 }
 
 before(async () => {
@@ -45,10 +45,29 @@ after(async () => {
 });
 
 describe('HabitWealth Full-Stack API', () => {
-  it('health endpoint responds ok', async () => {
+  it('health endpoint responds ok with hardened security headers', async () => {
     const res = await req('/api/health');
     assert.equal(res.status, 200);
     assert.equal(res.data.status, 'ok');
+    assert.equal(res.headers.get('x-powered-by'), null);
+    assert.ok(res.headers.get('content-security-policy'));
+    assert.equal(res.headers.get('x-frame-options'), 'DENY');
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  });
+
+  it('session check returns 200 unauthenticated instead of 401', async () => {
+    const res = await req('/api/auth/session');
+    assert.equal(res.status, 200);
+    assert.equal(res.data.authenticated, false);
+    assert.equal(res.data.user, null);
+  });
+
+  it('forgot-password validates email and returns non-enumerating 200', async () => {
+    const bad = await req('/api/auth/forgot-password', { method: 'POST', body: { email: 'not-an-email' } });
+    assert.equal(bad.status, 400);
+    const ok = await req('/api/auth/forgot-password', { method: 'POST', body: { email: 'anyone@example.com' } });
+    assert.equal(ok.status, 200);
+    assert.ok(ok.data.message);
   });
 
   it('rejects unauthenticated access to protected endpoints', async () => {
@@ -72,6 +91,11 @@ describe('HabitWealth Full-Stack API', () => {
     assert.equal(adminLogin.status, 200);
     assert.equal(adminLogin.data.user.role, 'admin');
     adminToken = adminLogin.data.token;
+
+    const session = await req('/api/auth/session', { token: userToken });
+    assert.equal(session.status, 200);
+    assert.equal(session.data.authenticated, true);
+    assert.equal(session.data.user.email, 'alex@habitwealth.app');
   });
 
   it('rejects wrong password on login', async () => {

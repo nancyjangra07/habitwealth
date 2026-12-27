@@ -9,8 +9,14 @@ export function AuthProvider({ children }) {
 
   const refreshUser = useCallback(async () => {
     try {
-      const data = await api('/api/auth/me');
-      setUser(data.user);
+      // Use /api/auth/session so cold unauthenticated visits return 200 instead of logging a 401
+      const data = await api('/api/auth/session');
+      if (data?.authenticated && data.user) {
+        setUser(data.user);
+      } else {
+        setUser(null);
+        setStoredToken(null);
+      }
     } catch {
       setUser(null);
       setStoredToken(null);

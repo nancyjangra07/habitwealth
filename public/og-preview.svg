@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <rect width="1200" height="630" fill="#020617" />
+  <circle cx="960" cy="120" r="320" fill="#168E61" fill-opacity="0.22" />
+  <circle cx="200" cy="540" r="280" fill="#D97706" fill-opacity="0.16" />
+  <rect x="88" y="88" width="76" height="76" rx="20" fill="#0D6E52" />
+  <path d="M126 144V121M126 121C126 112 133 106 142 106C142 115 136 121 126 121ZM126 127C126 118 119 112 110 112C110 121 116 127 126 127Z" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="184" y="138" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="40" font-weight="800">Habit<tspan fill="#34D399">Wealth</tspan></text>
+  <text x="88" y="256" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="58" font-weight="800">Turn daily money habits</text>
+  <text x="88" y="328" fill="#34D399" font-family="system-ui, -apple-system, sans-serif" font-size="58" font-weight="800">into lasting wealth growth.</text>
+  <text x="88" y="396" fill="#CBD5E1" font-family="system-ui, -apple-system, sans-serif" font-size="24">Streaks, savings goals, expense tracking, and net worth analytics — no bank linking required.</text>
+  <rect x="88" y="458" width="290" height="84" rx="20" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-opacity="0.15" />
+  <text x="114" y="492" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600">NET WORTH</text>
+  <text x="114" y="526" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="800">$46,710 <tspan fill="#34D399" font-size="18">+12.4%</tspan></text>
+  <rect x="404" y="458" width="260" height="84" rx="20" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-opacity="0.15" />
+  <text x="430" y="492" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600">SAVING STREAK</text>
+  <text x="430" y="526" fill="#FBBF24" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="800">18 days active</text>
+</svg>
