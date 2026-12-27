@@ -86,9 +86,15 @@ router.get('/', (req, res) => {
   const completedTodayCount = habits.filter((h) => h.completedCurrent).length;
   const reminders = habits.filter((h) => h.reminderEnabled && !h.completedCurrent);
 
-  // Goals preview
+  // Goals preview (respect active & focused goals chosen in Settings)
   const goals = db
-    .prepare('SELECT id, name, category, target_amount, current_amount, target_date, color, priority FROM savings_goals WHERE user_id = ? ORDER BY priority ASC, target_date ASC LIMIT 4')
+    .prepare(`
+      SELECT id, name, category, target_amount, current_amount, target_date, color, priority, is_focused
+      FROM savings_goals
+      WHERE user_id = ? AND is_active = 1
+      ORDER BY is_focused DESC, CASE priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, target_date ASC
+      LIMIT 4
+    `)
     .all(req.userId)
     .map((g) => ({
       id: g.id,
@@ -99,10 +105,11 @@ router.get('/', (req, res) => {
       progress: Math.min(100, Math.round((Number(g.current_amount) / Number(g.target_amount)) * 1000) / 10),
       targetDate: g.target_date,
       color: g.color,
+      isFocused: Boolean(g.is_focused),
     }));
 
   const allGoalsSummary = db
-    .prepare('SELECT COALESCE(SUM(target_amount), 0) AS target, COALESCE(SUM(current_amount), 0) AS saved, COUNT(*) AS count FROM savings_goals WHERE user_id = ?')
+    .prepare('SELECT COALESCE(SUM(target_amount), 0) AS target, COALESCE(SUM(current_amount), 0) AS saved, COUNT(*) AS count FROM savings_goals WHERE user_id = ? AND is_active = 1')
     .get(req.userId);
 
   // Motivational insight derived from live metrics

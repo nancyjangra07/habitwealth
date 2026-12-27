@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Target,
   Plus,
@@ -9,6 +10,8 @@ import {
   Calendar,
   TrendingUp,
   History,
+  Settings,
+  Star,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -164,10 +167,16 @@ export default function GoalsPage() {
           <h2 className="text-xl font-extrabold tracking-tight text-slate-900">Savings Goals</h2>
           <p className="text-sm text-slate-500">Turn big financial milestones into clear, trackable monthly targets.</p>
         </div>
-        <button type="button" onClick={openAdd} className="btn-primary">
-          <Plus className="h-4 w-4" />
-          New Savings Goal
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/settings" className="btn-secondary">
+            <Settings className="h-4 w-4" aria-hidden="true" />
+            Filter / Focus Goals
+          </Link>
+          <button type="button" onClick={openAdd} className="btn-primary">
+            <Plus className="h-4 w-4" />
+            New Savings Goal
+          </button>
+        </div>
       </div>
 
       {/* KPIs */}
@@ -212,6 +221,11 @@ export default function GoalsPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                      {g.isFocused && (
+                        <span className="badge bg-brand-50 text-brand-700">
+                          <Star className="h-3 w-3 fill-current" aria-hidden="true" /> Focused
+                        </span>
+                      )}
                       <span className={`badge capitalize ${priorityBadge(g.priority)}`}>{g.priority} priority</span>
                       <span className="badge bg-slate-100 text-slate-600">{g.category}</span>
                       {g.isCompleted && (

@@ -33,6 +33,8 @@ function enrichGoal(db, goal) {
     estimatedMonths,
     color: goal.color || '#0D6E52',
     notes: goal.notes || '',
+    isActive: goal.is_active === undefined ? true : Boolean(goal.is_active),
+    isFocused: goal.is_focused === undefined ? true : Boolean(goal.is_focused),
     createdAt: goal.created_at,
     updatedAt: goal.updated_at,
     contributions,
@@ -41,31 +43,65 @@ function enrichGoal(db, goal) {
 
 router.get('/', (req, res) => {
   const db = getDb();
+  const includeArchived = req.query.includeArchived === 'true';
   const rows = db
     .prepare(`
       SELECT * FROM savings_goals
-      WHERE user_id = ?
-      ORDER BY CASE priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, target_date ASC
+      WHERE user_id = ? ${includeArchived ? '' : 'AND is_active = 1'}
+      ORDER BY is_focused DESC, CASE priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, target_date ASC
     `)
     .all(req.userId);
 
   const goals = rows.map((g) => enrichGoal(db, g));
-  const totalTarget = goals.reduce((s, g) => s + g.targetAmount, 0);
-  const totalSaved = goals.reduce((s, g) => s + g.currentAmount, 0);
-  const completedCount = goals.filter((g) => g.isCompleted).length;
+  const activeGoals = goals.filter((g) => g.isActive);
+  const totalTarget = activeGoals.reduce((s, g) => s + g.targetAmount, 0);
+  const totalSaved = activeGoals.reduce((s, g) => s + g.currentAmount, 0);
+  const completedCount = activeGoals.filter((g) => g.isCompleted).length;
   const overallProgress = totalTarget > 0 ? Math.round((totalSaved / totalTarget) * 1000) / 10 : 0;
 
   return res.json({
     goals,
     summary: {
-      totalGoals: goals.length,
+      totalGoals: activeGoals.length,
       completedCount,
+      focusedCount: activeGoals.filter((g) => g.isFocused).length,
       totalTarget: Math.round(totalTarget * 100) / 100,
       totalSaved: Math.round(totalSaved * 100) / 100,
       totalRemaining: Math.max(0, Math.round((totalTarget - totalSaved) * 100) / 100),
       overallProgress,
     },
   });
+});
+
+// Keep only the selected goals active (archive unselected without losing history)
+router.put('/preferences', (req, res) => {
+  const { activeGoalIds, focusedGoalIds } = req.body || {};
+  const db = getDb();
+  const now = new Date().toISOString();
+  const userGoals = db.prepare('SELECT id FROM savings_goals WHERE user_id = ?').all(req.userId);
+
+  if (Array.isArray(activeGoalIds)) {
+    const activeSet = new Set(activeGoalIds.map(Number));
+    const stmt = db.prepare('UPDATE savings_goals SET is_active = ?, updated_at = ? WHERE id = ? AND user_id = ?');
+    for (const g of userGoals) {
+      stmt.run(activeSet.has(g.id) ? 1 : 0, now, g.id, req.userId);
+    }
+  }
+  if (Array.isArray(focusedGoalIds)) {
+    const focusSet = new Set(focusedGoalIds.map(Number));
+    const stmt = db.prepare('UPDATE savings_goals SET is_focused = ?, updated_at = ? WHERE id = ? AND user_id = ?');
+    for (const g of userGoals) {
+      stmt.run(focusSet.has(g.id) ? 1 : 0, now, g.id, req.userId);
+    }
+  }
+
+  const rows = db
+    .prepare(`
+      SELECT * FROM savings_goals WHERE user_id = ?
+      ORDER BY is_active DESC, is_focused DESC, CASE priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, target_date ASC
+    `)
+    .all(req.userId);
+  return res.json({ goals: rows.map((g) => enrichGoal(db, g)) });
 });
 
 router.post('/', (req, res) => {
@@ -142,6 +178,8 @@ router.put('/:id', (req, res) => {
     monthlyContribution = existing.monthly_contribution,
     color = existing.color,
     notes = existing.notes,
+    isActive = existing.is_active === undefined ? true : Boolean(existing.is_active),
+    isFocused = existing.is_focused === undefined ? true : Boolean(existing.is_focused),
   } = req.body || {};
 
   const numTarget = Number(targetAmount);
@@ -156,7 +194,8 @@ router.put('/:id', (req, res) => {
   db.prepare(`
     UPDATE savings_goals SET
       name = ?, category = ?, target_amount = ?, current_amount = ?, target_date = ?,
-      priority = ?, monthly_contribution = ?, color = ?, notes = ?, updated_at = ?
+      priority = ?, monthly_contribution = ?, color = ?, notes = ?,
+      is_active = ?, is_focused = ?, updated_at = ?
     WHERE id = ? AND user_id = ?
   `).run(
     String(name).trim().slice(0, 100),
@@ -168,6 +207,8 @@ router.put('/:id', (req, res) => {
     Math.max(0, Number(monthlyContribution) || 0),
     String(color).slice(0, 20),
     String(notes).trim().slice(0, 300),
+    isActive ? 1 : 0,
+    isFocused ? 1 : 0,
     new Date().toISOString(),
     id,
     req.userId

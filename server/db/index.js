@@ -147,6 +147,26 @@ function initSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_assets_user ON assets(user_id);
     CREATE INDEX IF NOT EXISTS idx_snapshots_user_month ON net_worth_snapshots(user_id, month);
   `);
+
+  // Safe additive migrations for existing SQLite databases
+  const addColumnIfMissing = (table, column, definition) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+    if (!cols.includes(column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
+  };
+
+  addColumnIfMissing('users', 'theme', "TEXT NOT NULL DEFAULT 'light'");
+  addColumnIfMissing('users', 'accent_color', "TEXT NOT NULL DEFAULT 'emerald'");
+  addColumnIfMissing('users', 'density', "TEXT NOT NULL DEFAULT 'comfortable'");
+  addColumnIfMissing('users', 'alarm_enabled', 'INTEGER NOT NULL DEFAULT 1');
+  addColumnIfMissing('users', 'alarm_sound', 'INTEGER NOT NULL DEFAULT 1');
+  addColumnIfMissing('users', 'alarm_tone', "TEXT NOT NULL DEFAULT 'chime'");
+  addColumnIfMissing('users', 'alarm_volume', 'INTEGER NOT NULL DEFAULT 70');
+  addColumnIfMissing('users', 'alarm_snooze_min', 'INTEGER NOT NULL DEFAULT 10');
+
+  addColumnIfMissing('savings_goals', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
+  addColumnIfMissing('savings_goals', 'is_focused', 'INTEGER NOT NULL DEFAULT 1');
 }
 
 function getDb() {
@@ -232,6 +252,14 @@ function sanitizeUser(row) {
     riskProfile: row.risk_profile || 'moderate',
     primaryGoal: row.primary_goal || '',
     remindersEnabled: Boolean(row.reminders_enabled),
+    theme: row.theme || 'light',
+    accentColor: row.accent_color || 'emerald',
+    density: row.density || 'comfortable',
+    alarmEnabled: row.alarm_enabled === undefined ? true : Boolean(row.alarm_enabled),
+    alarmSound: row.alarm_sound === undefined ? true : Boolean(row.alarm_sound),
+    alarmTone: row.alarm_tone || 'chime',
+    alarmVolume: row.alarm_volume === undefined ? 70 : Number(row.alarm_volume),
+    alarmSnoozeMin: row.alarm_snooze_min === undefined ? 10 : Number(row.alarm_snooze_min),
     avatarColor: row.avatar_color || '#0D6E52',
     createdAt: row.created_at,
     lastActiveAt: row.last_active_at,

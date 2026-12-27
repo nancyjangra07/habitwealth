@@ -7,6 +7,7 @@ import {
   Target,
   TrendingUp,
   UserCircle,
+  Settings,
   ShieldCheck,
   Bell,
   Plus,
@@ -15,12 +16,16 @@ import {
   X,
   CheckCircle2,
   Sprout,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { useToast } from './ui/Toast';
 import { api } from '../lib/api';
 import { getInitials, todayISO } from '../lib/format';
 import Modal from './ui/Modal';
+import AlarmWatcher from './AlarmWatcher';
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -29,6 +34,7 @@ const NAV_ITEMS = [
   { to: '/goals', label: 'Savings Goals', icon: Target },
   { to: '/analytics', label: 'Wealth Analytics', icon: TrendingUp },
   { to: '/profile', label: 'Profile & Feedback', icon: UserCircle },
+  { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
 const QUICK_CATEGORIES = {
@@ -37,10 +43,22 @@ const QUICK_CATEGORIES = {
 };
 
 export default function Layout({ children }) {
-  const { user, logout } = useAuth();
+  const { user, logout, updateUser } = useAuth();
+  const { theme, setAppearance } = useTheme();
   const toast = useToast();
   const location = useLocation();
   const navigate = useNavigate();
+
+  const toggleQuickTheme = async () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setAppearance({ theme: next });
+    try {
+      const res = await api('/api/auth/preferences', { method: 'PUT', body: { theme: next } });
+      updateUser(res.user);
+    } catch {
+      // keep local toggle responsive even offline
+    }
+  };
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
@@ -245,6 +263,15 @@ export default function Layout({ children }) {
           <div className="flex items-center gap-2.5">
             <button
               type="button"
+              onClick={toggleQuickTheme}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            >
+              {theme === 'dark' ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+            </button>
+            <button
+              type="button"
               onClick={() => setQuickAddOpen(true)}
               className="btn-primary !py-2 !px-3.5 text-xs sm:text-sm"
             >
@@ -418,6 +445,8 @@ export default function Layout({ children }) {
           </div>
         </form>
       </Modal>
+      {/* Global Habit Alarm Watcher */}
+      <AlarmWatcher />
     </div>
   );
 }

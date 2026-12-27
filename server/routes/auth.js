@@ -209,6 +209,66 @@ router.put('/profile', requireAuth, (req, res) => {
   return res.json({ user: updated });
 });
 
+router.put('/preferences', requireAuth, (req, res) => {
+  const {
+    theme,
+    accentColor,
+    density,
+    remindersEnabled,
+    alarmEnabled,
+    alarmSound,
+    alarmTone,
+    alarmVolume,
+    alarmSnoozeMin,
+  } = req.body || {};
+
+  const ALLOWED_THEMES = ['light', 'dark', 'system'];
+  const ALLOWED_ACCENTS = ['emerald', 'ocean', 'indigo', 'amber'];
+  const ALLOWED_DENSITY = ['comfortable', 'compact'];
+  const ALLOWED_TONES = ['chime', 'bell', 'pulse'];
+
+  const nextTheme = ALLOWED_THEMES.includes(theme) ? theme : req.user.theme;
+  const nextAccent = ALLOWED_ACCENTS.includes(accentColor) ? accentColor : req.user.accentColor;
+  const nextDensity = ALLOWED_DENSITY.includes(density) ? density : req.user.density;
+  const nextReminders =
+    remindersEnabled === undefined ? (req.user.remindersEnabled ? 1 : 0) : remindersEnabled ? 1 : 0;
+  const nextAlarmEnabled =
+    alarmEnabled === undefined ? (req.user.alarmEnabled ? 1 : 0) : alarmEnabled ? 1 : 0;
+  const nextAlarmSound =
+    alarmSound === undefined ? (req.user.alarmSound ? 1 : 0) : alarmSound ? 1 : 0;
+  const nextTone = ALLOWED_TONES.includes(alarmTone) ? alarmTone : req.user.alarmTone;
+  const nextVolume =
+    alarmVolume === undefined
+      ? req.user.alarmVolume
+      : Math.max(0, Math.min(100, Math.round(Number(alarmVolume) || 0)));
+  const nextSnooze =
+    alarmSnoozeMin === undefined
+      ? req.user.alarmSnoozeMin
+      : Math.max(1, Math.min(60, Math.round(Number(alarmSnoozeMin) || 10)));
+
+  const db = getDb();
+  db.prepare(`
+    UPDATE users SET
+      theme = ?, accent_color = ?, density = ?, reminders_enabled = ?,
+      alarm_enabled = ?, alarm_sound = ?, alarm_tone = ?, alarm_volume = ?, alarm_snooze_min = ?
+    WHERE id = ?
+  `).run(
+    nextTheme,
+    nextAccent,
+    nextDensity,
+    nextReminders,
+    nextAlarmEnabled,
+    nextAlarmSound,
+    nextTone,
+    nextVolume,
+    nextSnooze,
+    req.userId
+  );
+
+  const updated = sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(req.userId));
+  return res.json({ user: updated });
+});
+
 router.put('/password', requireAuth, (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
   if (!currentPassword || !newPassword) {

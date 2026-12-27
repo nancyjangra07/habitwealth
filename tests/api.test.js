@@ -277,6 +277,57 @@ describe('HabitWealth Full-Stack API', () => {
     await req(`/api/wealth/accounts/${createdAssetId}`, { method: 'DELETE', token: userToken });
   });
 
+  it('persists appearance & alarm preferences and goal focus filtering', async () => {
+    const pref = await req('/api/auth/preferences', {
+      method: 'PUT',
+      token: userToken,
+      body: {
+        theme: 'dark',
+        accentColor: 'ocean',
+        density: 'compact',
+        alarmEnabled: true,
+        alarmSound: true,
+        alarmTone: 'bell',
+        alarmVolume: 85,
+        alarmSnoozeMin: 15,
+      },
+    });
+    assert.equal(pref.status, 200);
+    assert.equal(pref.data.user.theme, 'dark');
+    assert.equal(pref.data.user.accentColor, 'ocean');
+    assert.equal(pref.data.user.alarmTone, 'bell');
+    assert.equal(pref.data.user.alarmVolume, 85);
+
+    const allGoals = await req('/api/goals?includeArchived=true', { token: userToken });
+    assert.ok(allGoals.data.goals.length >= 2);
+    const keepId = allGoals.data.goals[0].id;
+
+    const filterRes = await req('/api/goals/preferences', {
+      method: 'PUT',
+      token: userToken,
+      body: { activeGoalIds: [keepId], focusedGoalIds: [keepId] },
+    });
+    assert.equal(filterRes.status, 200);
+
+    const activeOnly = await req('/api/goals', { token: userToken });
+    assert.equal(activeOnly.data.goals.length, 1);
+    assert.equal(activeOnly.data.goals[0].id, keepId);
+    assert.equal(activeOnly.data.goals[0].isFocused, true);
+
+    const archivedIncluded = await req('/api/goals?includeArchived=true', { token: userToken });
+    assert.equal(archivedIncluded.data.goals.length, allGoals.data.goals.length);
+
+    // Restore defaults for subsequent tests
+    await req('/api/goals/preferences', {
+      method: 'PUT',
+      token: userToken,
+      body: {
+        activeGoalIds: allGoals.data.goals.map((g) => g.id),
+        focusedGoalIds: allGoals.data.goals.map((g) => g.id),
+      },
+    });
+  });
+
   it('enforces RBAC on admin routes and allows admin triage of feedback', async () => {
     const forbidden = await req('/api/admin/overview', { token: userToken });
     assert.equal(forbidden.status, 403);
